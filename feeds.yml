@@ -1,0 +1,73 @@
+# Maritime news sources.
+# category: a fixed category, a list of them, or "auto" (keyword routing only).
+# Every item is ALSO tagged with any category whose keywords match its title/summary,
+# so general feeds automatically populate bunkers / drybulk / tankers / commodities.
+# Broken feeds are skipped and listed at the end of the Actions run log.
+
+settings:
+  max_age_days: 14
+  max_items: 300
+  site_url: "https://example.github.io/maritime-desk/"   # set automatically on GitHub
+
+feeds:
+  # --- General commercial ---
+  - {name: Splash247,               url: "https://splash247.com/feed/",                  category: commercial}
+  - {name: Hellenic Shipping News,  url: "https://www.hellenicshippingnews.com/feed/",  category: commercial}
+  - {name: The Maritime Executive,  url: "https://maritime-executive.com/articles.rss", category: auto}
+  - {name: gCaptain,                url: "https://gcaptain.com/feed/",                  category: auto}
+  - {name: MarineLink,              url: "https://www.marinelink.com/news/rss",         category: auto}
+  - {name: S&P Global Shipping,     url: "https://www.spglobal.com/energy/en/rss/shipping", category: [commercial, tankers]}
+  - {name: JOC Intl Freight,        url: "https://www.joc.com/rssfeed/8884",            category: commercial}
+  - {name: FullAvanteNews,          url: "https://fullavantenews.com/feed",             category: commercial}
+  - {name: Africa Ports,            url: "https://africaports.co.za/feed",              category: commercial}
+  - {name: Windward,                url: "https://windward.ai/feed",                    category: commercial}
+
+  # --- Technical ---
+  - {name: Marine Log,              url: "https://www.marinelog.com/feed/",             category: technical}
+  - {name: Ship Technology,         url: "https://www.ship-technology.com/feed/",       category: technical}
+  - {name: CIMSEC,                  url: "https://cimsec.org/feed",                     category: technical}
+
+  # --- Bunkers (daily G20-VLSFO index stories, port price moves) ---
+  - {name: Ship & Bunker,           url: "https://feeds.feedburner.com/shipandbunker",  category: bunkers}
+  - name: Google News – bunker prices
+    url: "https://news.google.com/rss/search?q=%28%22bunker+prices%22+OR+VLSFO+OR+%22marine+fuel%22%29+%28Singapore+OR+Fujairah+OR+Rotterdam+OR+Houston%29+when:7d&hl=en&gl=US&ceid=US:en"
+    category: bunkers
+
+  # --- Dry bulk: BDI, Capesize/Panamax/Supramax, time charter ---
+  - {name: Manitoba Co-operator BDI, url: "https://www.manitobacooperator.ca/tag/baltic-dry-index/feed/", category: drybulk}
+  - name: Google News – Baltic Dry Index
+    url: "https://news.google.com/rss/search?q=%22Baltic+Dry+Index%22+OR+%22Baltic+Exchange%22+capesize+when:7d&hl=en&gl=US&ceid=US:en"
+    category: drybulk
+  - name: Google News – dry bulk charter rates
+    url: "https://news.google.com/rss/search?q=%28capesize+OR+panamax+OR+supramax+OR+kamsarmax%29+%28%22time+charter%22+OR+fixture+OR+rates%29+when:7d&hl=en&gl=US&ceid=US:en"
+    category: drybulk
+
+  # --- Tankers / wet: BDTI, BCTI, VLCC/Suezmax/Aframax, voyage charter (WS) ---
+  - name: Google News – Baltic tanker indices
+    url: "https://news.google.com/rss/search?q=%22Baltic+Dirty+Tanker+Index%22+OR+%22Baltic+Clean+Tanker+Index%22+OR+BDTI+OR+BCTI+when:14d&hl=en&gl=US&ceid=US:en"
+    category: tankers
+  - name: Google News – tanker rates
+    url: "https://news.google.com/rss/search?q=%28VLCC+OR+suezmax+OR+aframax+OR+%22MR+tanker%22%29+%28rates+OR+worldscale+OR+fixture+OR+TCE%29+when:7d&hl=en&gl=US&ceid=US:en"
+    category: tankers
+
+  # --- Commodities that drive shipping demand ---
+  - name: Google News – shipping commodities
+    url: "https://news.google.com/rss/search?q=%28%22iron+ore%22+OR+%22thermal+coal%22+OR+%22grain+exports%22+OR+%22crude+exports%22+OR+%22LNG+cargoes%22%29+price+when:7d&hl=en&gl=US&ceid=US:en"
+    category: commodities
+
+# Whole-word, case-insensitive keyword routing. Add/remove words freely.
+keywords:
+  commercial: [charter, freight, port, ports, trade, earnings, acquisition, merger, newbuilding order,
+               sale and purchase, sanctions, insurance, finance, ipo, revenue, profit, scrapping, demolition]
+  technical:  [engine, propulsion, ammonia, methanol, hydrogen, battery, scrubber, imo, marpol, cii, eexi,
+               fueleu, eu ets, classification, dnv, abs, lloyd's register, bureau veritas, retrofit, shipyard,
+               autonomous, cyber, ballast water, emissions, decarbonisation, decarbonization, casualty, regulation]
+  bunkers:    [bunker, bunkers, bunkering, vlsfo, hsfo, ulsfo, mgo, lsmgo, ifo380, hfo, marine fuel,
+               marine fuels, g20-vlsfo, fuel oil, bio-bunker, lng bunkering]
+  drybulk:    [baltic dry, bdi, bci, bpi, bsi, bhsi, capesize, capesizes, panamax, kamsarmax, supramax, ultramax,
+               handysize, dry bulk, drybulk, bulker, bulkers, 5tc, time charter, period charter, ffa]
+  tankers:    [baltic dirty, baltic clean, bdti, bcti, vlcc, vlccs, suezmax, aframax, lr1, lr2, mr tanker,
+               mr tankers, product tanker, crude tanker, tanker rates, worldscale, voyage charter, tce,
+               lng carrier, lpg carrier, vlgc]
+  commodities: [brent, wti, crude oil price, oil prices, iron ore, coal price, thermal coal, coking coal, wheat,
+                soybean, soybeans, corn, grain, bauxite, lng price, ttf, jkm, steel, copper, opec, opec+]

@@ -1,0 +1,51 @@
+# Market data watchlist.
+# Two providers:
+#  - oilpriceapi : Baltic indices, port bunker prices, Brent/WTI, EU carbon.
+#                  Free key (50 requests/day) from oilpriceapi.com -> add as repo secret OILPRICEAPI_KEY.
+#                  All codes are fetched in ONE request per run, so hourly runs fit the free tier.
+#                  Full code list: their /api/catalog page. Unknown codes are simply skipped.
+#  - yahoo       : futures & ETFs, no key needed (unofficial, can occasionally fail).
+#
+# alert_pct: an alert item is added to docs/alerts.xml when the day-on-day move is >= this %.
+
+alert_default_pct: 5
+
+symbols:
+  # ---------- Freight indices (Baltic Exchange, via OilPriceAPI) ----------
+  - {id: BDI,  name: Baltic Dry Index,        group: Dry freight, provider: oilpriceapi, code: BALTIC_DRY_INDEX,      unit: pts, alert_pct: 3}
+  - {id: BCI,  name: Baltic Capesize Index,   group: Dry freight, provider: oilpriceapi, code: BALTIC_CAPESIZE_INDEX, unit: pts}
+  - {id: BSI,  name: Baltic Supramax Index,   group: Dry freight, provider: oilpriceapi, code: BALTIC_SUPRAMAX_INDEX, unit: pts}
+  - {id: SCFI, name: Shanghai Containerized FI, group: Container freight, provider: oilpriceapi, code: SCFI_INDEX,  unit: pts}
+
+  # ---------- Freight proxies (no key) ----------
+  # Breakwave ETFs hold near-month freight futures: BDRY = Capesize/Panamax/Supramax FFAs, BWET = crude tanker FFAs (TD3C/TD20).
+  - {id: BDRY, name: Breakwave Dry Bulk ETF (FFA proxy), group: Dry freight, provider: yahoo, code: BDRY, unit: USD}
+  - {id: BWET, name: Breakwave Tanker ETF (wet FFA proxy), group: Wet freight, provider: yahoo, code: BWET, unit: USD, alert_pct: 4}
+
+  # ---------- Bunkers by port (USD/mt, via OilPriceAPI) ----------
+  - {id: VLSFO-SIN, name: VLSFO Singapore,  group: Bunkers, provider: oilpriceapi, code: VLSFO_SGSIN_USD, unit: $/mt}
+  - {id: VLSFO-RTM, name: VLSFO Rotterdam,  group: Bunkers, provider: oilpriceapi, code: VLSFO_NLRTM_USD, unit: $/mt}
+  - {id: VLSFO-FUJ, name: VLSFO Fujairah,   group: Bunkers, provider: oilpriceapi, code: VLSFO_AEFUJ_USD, unit: $/mt}
+  - {id: MGO-SIN,   name: MGO 0.5% Singapore, group: Bunkers, provider: oilpriceapi, code: MGO_05S_SGSIN_USD, unit: $/mt}
+  - {id: HSFO-SIN,  name: HSFO 380 Singapore, group: Bunkers, provider: oilpriceapi, code: HFO_380_SGSIN_USD, unit: $/mt}
+  # Add more ports with the same pattern, e.g. VLSFO_USHOU_USD — check codes in their port list.
+  - {id: HO,   name: NY Harbor ULSD (gasoil/MGO proxy), group: Bunkers, provider: yahoo, code: HO=F, unit: $/gal}
+
+  # ---------- Energy & carbon ----------
+  - {id: BRENT, name: Brent crude, group: Energy, provider: yahoo, code: BZ=F, unit: $/bbl}
+  - {id: WTI,   name: WTI crude,   group: Energy, provider: yahoo, code: CL=F, unit: $/bbl}
+  - {id: NG,    name: Henry Hub natural gas, group: Energy, provider: yahoo, code: NG=F, unit: $/MMBtu}
+  - {id: EUA,   name: EU Carbon (EUA), group: Energy, provider: oilpriceapi, code: EU_CARBON_EUR, unit: EUR/t}
+
+  # ---------- Dry bulk cargoes ----------
+  - {id: IRONORE, name: Iron ore 62% Fe (SGX/CME), group: Dry cargoes, provider: yahoo, code: TIO=F, unit: $/t}
+  - {id: WHEAT,   name: Wheat (CBOT),    group: Dry cargoes, provider: yahoo, code: ZW=F, unit: c/bu}
+  - {id: CORN,    name: Corn (CBOT),     group: Dry cargoes, provider: yahoo, code: ZC=F, unit: c/bu}
+  - {id: SOY,     name: Soybeans (CBOT), group: Dry cargoes, provider: yahoo, code: ZS=F, unit: c/bu}
+  - {id: COPPER,  name: Copper (COMEX),  group: Dry cargoes, provider: yahoo, code: HG=F, unit: $/lb}
+  - {id: ALU,     name: Aluminium (COMEX), group: Dry cargoes, provider: yahoo, code: ALI=F, unit: $/t}
+
+  # ---------- Wet indices (BDTI / BCTI) ----------
+  # The Baltic Dirty & Clean Tanker Indices are licensed Baltic Exchange data with no free API.
+  # If you have Baltic Exchange data access, add a provider in market.py; until then the
+  # "tankers" news feed tracks daily BDTI/BCTI commentary and BWET above tracks wet FFAs.
