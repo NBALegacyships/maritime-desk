@@ -1,0 +1,102 @@
+name: Maritime Desk
+
+on:
+  schedule:
+    - cron: "17 * * * *"          # every hour (UTC)
+  workflow_dispatch:              # "Run workflow" button
+  push:
+    paths: ["maritime-desk-files.zip"]   # runs as soon as you upload the files zip
+
+permissions:
+  contents: write
+
+concurrency:
+  group: maritime-desk
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    outputs:
+      build_apk: ${{ steps.apk.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack uploaded files
+        id: unpack
+        run: |
+          if [ -f maritime-desk-files.zip ]; then
+            unzip -o -q maritime-desk-files.zip
+            git rm -q maritime-desk-files.zip
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -f aggregate.py ]; then
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Waiting for maritime-desk-files.zip to be uploaded."
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.unpack.outputs.ready == 'yes'
+        with:
+          python-version: "3.12"
+
+      - name: Fetch news and market data
+        if: steps.unpack.outputs.ready == 'yes'
+        env:
+          OILPRICEAPI_KEY: ${{ secrets.OILPRICEAPI_KEY }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          export SITE_URL="https://$(echo "$OWNER" | tr '[:upper:]' '[:lower:]').github.io/$REPO/"
+          pip install -q -r requirements.txt
+          python aggregate.py || echo "::warning::Some news sources failed - see log above."
+          python market.py
+
+      - name: Save results
+        if: steps.unpack.outputs.ready == 'yes'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -q -m "Update news and markets"
+          git push
+
+      - name: Check whether the Android app needs building
+        id: apk
+        if: steps.unpack.outputs.ready == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ steps.unpack.outputs.new }}" = "yes" ] || ! gh release view android-latest > /dev/null 2>&1; then
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+  android:
+    needs: update
+    if: needs.update.outputs.build_apk == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build APK
+        run: |
+          cd android-app
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../MaritimeDesk.apk
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest -y --cleanup-tag || true
+          gh release create android-latest MaritimeDesk.apk --latest \
+            --title "Maritime Desk Android app" \
+            --notes "Tap MaritimeDesk.apk to download, then open it to install."
