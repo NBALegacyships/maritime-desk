@@ -1,0 +1,56 @@
+plugins {
+    id "com.android.application"
+}
+
+// Version comes from the GitHub build number (falls back to 1 for local builds).
+def buildNo = (System.getenv("BUILD_NUMBER") ?: "1").toInteger()
+def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+
+android {
+    namespace "com.maritimenews.app"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.maritimenews.app"
+        minSdk 26
+        targetSdk 34
+        versionCode buildNo
+        versionName "1.0." + buildNo
+    }
+
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the project key when it is configured, otherwise with the debug key.
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    // The screens are shared with the desktop app: they live in /web.
+    sourceSets {
+        main {
+            assets.srcDirs = ["../../web"]
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

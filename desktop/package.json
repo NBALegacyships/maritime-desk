@@ -1,0 +1,35 @@
+{
+  "name": "maritime-news-market-app",
+  "productName": "Maritime News and Market",
+  "version": "1.0.0",
+  "description": "Maritime News & Market App - shipping news, alerts, bunker prices, Baltic indices, container indices and commodities, updated every 30 minutes.",
+  "main": "main.js",
+  "author": { "name": "Maritime News & Market App", "email": "maritime-news-market-app@users.noreply.github.com" },
+  "homepage": "https://github.com/NBALegacyships/maritime-desk",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "copy-web": "node scripts/copy-web.js",
+    "start": "npm run copy-web && electron .",
+    "selftest": "npm run copy-web && electron . --selftest --out=selftest-out",
+    "dist": "npm run copy-web && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.maritimenews.app",
+    "productName": "Maritime News and Market",
+    "artifactName": "MaritimeNewsMarket-${version}-${os}-${arch}.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "app-web/**", "build/tray.png", "package.json"],
+    "afterPack": "scripts/after-pack.js",
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }], "icon": "build/icon.png" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "shortcutName": "Maritime News & Market" },
+    "portable": { "artifactName": "MaritimeNewsMarket-${version}-windows-portable.${ext}" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "category": "public.app-category.news", "icon": "build/icon.png", "identity": null },
+    "dmg": { "title": "Maritime News and Market" },
+    "linux": { "target": [{ "target": "AppImage", "arch": ["x64"] }, { "target": "deb", "arch": ["x64"] }], "category": "News", "icon": "build/icon.png", "maintainer": "Maritime News & Market App" }
+  }
+}

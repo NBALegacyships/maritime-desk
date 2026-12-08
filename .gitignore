@@ -1,5 +1,10 @@
-__pycache__/
-.venv/
-config.json
-android-app/**/build/
-android-app/.gradle/
+node_modules/
+selftest-out/
+android-out/
+out/
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+*.jks
+.DS_Store
