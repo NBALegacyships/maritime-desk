@@ -148,10 +148,10 @@ function bunkers() {
     view.append(el("div", "note warn", "No bunker price source answered this time. The app tries again every " + REFRESH_MIN + " minutes. For guaranteed prices you can add an OilPriceAPI key in Settings."));
   } else {
     const t = el("table", "bk"), hr = el("tr");
-    hr.append(el("th", null, "Port")); for (const [g] of MARKETS.GRADES) hr.append(el("th", null, g === "IFO380" ? "IFO380" : g));
+    hr.append(el("th", null, "Port")); for (const [g] of MARKETS.GRADES) hr.append(el("th", null, g));
     t.append(hr);
     for (const r of b.rows) {
-      const tr = el("tr"); tr.append(el("td", null, r.port));
+      const tr = el("tr", r.avg ? "avg" : null); tr.append(el("td", null, r.port));
       for (const [g] of MARKETS.GRADES) {
         const c = r.grades[g], td = el("td", null, c ? fmt(c.value) : "–");
         if (c && c.change_pct != null) { const up = c.change_pct >= 0; td.append(el("small", up ? "up" : "down", (up ? "+" : "") + c.change_pct.toFixed(1) + "%")); }
@@ -160,7 +160,7 @@ function bunkers() {
       t.append(tr);
     }
     view.append(t);
-    view.append(el("p", "src", "Source: " + (b.source || "public bunker price pages") + (b.stale ? " · last known prices" : "") + ". Change is against the previous day this app saw."));
+    view.append(el("p", "src", "Source: " + (b.source || "public bunker price pages") + (b.date ? " · prices of " + b.date : "") + (b.stale ? " · last known prices" : "") + ". Change is against the previous trading day. HSFO is IFO380 high-sulphur fuel oil."));
   }
   const fuels = d.groups.find(g => g.name === "Energy");
   if (fuels) { view.append(el("div", "grp", "Crude and fuel benchmarks")); const tiles = el("div", "tiles"); fuels.items.forEach(i => tiles.append(tile(i))); view.append(tiles); }

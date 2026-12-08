@@ -91,189 +91,229 @@ const MARKETS = (() => {
     throw err;
   }
 
+  const parse = html => new DOMParser().parseFromString(html.replace(/<\/(td|th|div|p|li|span|tr|h\d|b|strong|a)>/gi, " $&"), "text/html");
+  const cellText = c => c.textContent.replace(/\s+/g, " ").trim();
+  const tableRows = t => [...t.querySelectorAll("tr")].map(tr => [...tr.children].map(cellText));
+  const pct = (v, chg) => (v != null && chg != null && v - chg) ? +(chg / (v - chg) * 100).toFixed(2) : null;
+
+  // Google News headlines as a last resort: "... to $2,123 per 40ft", "... 1,234.5 points"
+  async function headlines(query) {
+    const xml = await get("https://news.google.com/rss/search?q=" + encodeURIComponent(query + " when:14d") + "&hl=en-US&gl=US&ceid=US:en");
+    const d = new DOMParser().parseFromString(xml, "text/xml");
+    return [...d.getElementsByTagName("item")].map(i => ({
+      text: (i.getElementsByTagName("title")[0] || {}).textContent || "",
+      date: Date.parse((i.getElementsByTagName("pubDate")[0] || {}).textContent || "") || 0,
+    })).sort((a, b) => b.date - a.date);
+  }
+  async function fromHeadlines(query, re, min, max) {
+    for (const h of await headlines(query)) {
+      const m = h.text.match(re); if (!m) continue;
+      const v = num(m[1]); if (v != null && v >= min && v <= max) return { value: v, asof: new Date(h.date).toISOString(), source: "News headline" };
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------- Baltic indices
   const BALTIC = [
-    ["BDI", "Baltic Dry Index", /Baltic Dry(?: Index)?|\bBDI\b/, 200, 15000],
-    ["BCI", "Capesize index (BCI)", /\bBCI\b|Capesize index/, 100, 30000],
-    ["BPI", "Panamax index (BPI)", /\bBPI\b|Panamax index/, 100, 15000],
-    ["BSI", "Supramax index (BSI)", /\bBSI\b|Supramax index/, 100, 10000],
-    ["BHSI", "Handysize index (BHSI)", /\bBHSI\b|Handysize index/, 100, 8000],
-    ["BDTI", "Dirty tanker index (BDTI)", /\bBDTI\b|Baltic Dirty Tanker(?: Index)?|dirty tanker index/, 200, 6000],
-    ["BCTI", "Clean tanker index (BCTI)", /\bBCTI\b|Baltic Clean Tanker(?: Index)?|clean tanker index/, 200, 5000],
+    ["BDI", "Baltic Dry Index", 200, 15000],
+    ["BCI", "Capesize index (BCI)", 300, 30000],
+    ["BPI", "Panamax index (BPI)", 200, 15000],
+    ["BSI", "Supramax index (BSI)", 200, 10000],
+    ["BHSI", "Handysize index (BHSI)", 150, 8000],
+    ["BDTI", "Dirty tanker index (BDTI)", 300, 6000],
+    ["BCTI", "Clean tanker index (BCTI)", 250, 5000],
   ];
-  const BALTIC_PAGES = [
-    ["Hellenic Shipping News", "https://www.hellenicshippingnews.com/"],
-    ["Trading Economics", "https://tradingeconomics.com/commodity/baltic"],
-    ["Hellenic Shipping News (dry bulk)", "https://www.hellenicshippingnews.com/category/shipping-news/dry-bulk-market/"],
-    ["Hellenic Shipping News (tankers)", "https://www.hellenicshippingnews.com/category/shipping-news/hellenic-shipping-news/tanker-market/"],
-  ];
+  const LABELS = {
+    BDI: "Baltic Dry Index", BCI: "(?:Baltic )?Capesize Index|\\bBCI\\b", BPI: "(?:Baltic )?Panamax Index|\\bBPI\\b",
+    BSI: "(?:Baltic )?Supramax Index|\\bBSI\\b", BHSI: "(?:Baltic )?Handysize Index|\\bBHSI\\b",
+    BDTI: "(?:Baltic )?Dirty Tanker Index|\\bBDTI\\b", BCTI: "(?:Baltic )?Clean Tanker Index|\\bBCTI\\b",
+  };
+  // "Baltic Dry Index climbs to 3336 up 41 points" (Hellenic Shipping News, daily)
+  function balticFromText(text, id, min, max) {
+    const lab = LABELS[id];
+    let m = text.match(new RegExp("(?:" + lab + ")\\s*(?:\\(\\w+\\))?\\s*(?:climbs?|rises?|rose|gains?|gained|increased|falls?|fell|drops?|dropped|decreased|declined|eased|slips?|slipped|edges? (?:up|down)|is|was|at|stands? at)?\\s*(?:by\\s*)?(?:[\\d,.]+\\s*points?,?\\s*)?(?:to|at|reaching)?\\s*([\\d,]{3,6})(?:\\s*points)?\\s*(?:,?\\s*(up|down)\\s*([\\d,]+))?(?!\\s*5TC)(?![\\d,]*\\s*(?:dwt|mt|tonnes|%))", "i"));
+    if (!m) return null;
+    const v = num(m[1]); if (v == null || v < min || v > max) return null;
+    const chg = m[3] ? num(m[3]) * (m[2].toLowerCase() === "down" ? -1 : 1) : null;
+    return { value: v, prev: chg != null ? v - chg : null };
+  }
+  async function balticAll() {
+    const got = {}, status = [];
+    const pages = [
+      ["Hellenic Shipping News", "https://www.hellenicshippingnews.com/category/shipping-news/dry-bulk-market/"],
+      ["Hellenic Shipping News", "https://www.hellenicshippingnews.com/"],
+    ];
+    for (const [name, url] of pages) {
+      try {
+        const t = htmlText(await get(url)); let n = 0;
+        for (const [id, , min, max] of BALTIC) if (!got[id]) { const r = balticFromText(t, id, min, max); if (r) { got[id] = { ...r, source: name }; n++; } }
+        status.push({ name: name + " (Baltic indices)", url, ok: n > 0, count: n, error: n ? "" : "no index values" });
+      } catch (e) { status.push({ name: name + " (Baltic indices)", url, ok: false, count: 0, error: String(e.message || e) }); }
+    }
+    // Trading Economics table: "Baltic Dry | 3,295.00 | | -3.00 | ..."
+    if (!got.BDI) {
+      const url = "https://tradingeconomics.com/commodity/baltic";
+      try {
+        const d = parse(await get(url));
+        for (const t of d.querySelectorAll("table")) for (const r of tableRows(t)) {
+          if (/^Baltic Dry$/i.test(r[0]) && !got.BDI) { const v = num(r[1]), c = num((r.slice(2).find(x => /^[+-]?\d/.test(x)) || "")); if (v >= 200) got.BDI = { value: v, prev: c != null ? v - c : null, source: "Trading Economics" }; }
+        }
+        status.push({ name: "Trading Economics (BDI)", url, ok: !!got.BDI, count: got.BDI ? 1 : 0, error: got.BDI ? "" : "not found" });
+      } catch (e) { status.push({ name: "Trading Economics (BDI)", url, ok: false, count: 0, error: String(e.message || e) }); }
+    }
+    for (const [id, , min, max] of BALTIC) {
+      if (got[id]) continue;
+      try {
+        for (const h of await headlines('"' + LABELS[id].split("|")[0].replace(/\(\?:Baltic \)\?/, "Baltic ").replace(/\\b/g, "") + '"')) {
+          const r = balticFromText(h.text, id, min, max); if (r) { got[id] = { ...r, source: "News headline", asof: new Date(h.date).toISOString() }; break; }
+        }
+      } catch (e) { /* no headline */ }
+    }
+    return { got, status };
+  }
 
   // ---------------------------------------------------------------- container indices
   const CONTAINER = [
-    { id: "CONTEX", name: "New ConTex (charter rates)", unit: "points", min: 100, max: 6000,
-      pages: [["VHSS", "https://www.vhss.de/en/"], ["VHSS", "https://www.vhss.de/"]], label: /New ConTex|ConTex/ },
-    { id: "HARPEX", name: "Harpex (charter rates)", unit: "points", min: 100, max: 8000,
-      pages: [["Harper Petersen", "https://www.harperpetersen.com/harpex"]], label: /HARPEX(?: Index)?/ },
-    { id: "WCI", name: "Drewry World Container Index", unit: "USD/40ft", min: 500, max: 20000,
-      pages: [["Drewry", "https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry"]],
-      parse: t => { const m = t.match(/(?:World Container Index|WCI)[^$]{0,260}?\$\s?([\d,]{3,6}(?:\.\d+)?)\s*(?:per|\/)\s*40\s?-?\s?ft/i) || t.match(/composite[^$]{0,200}?\$\s?([\d,]{3,6})/i); return m ? [num(m[1])] : null; } },
-    { id: "SCFI", name: "Shanghai Containerized Freight Index", unit: "points", min: 300, max: 12000,
-      pages: [["SSE", "https://en.sse.net.cn/indices/scfinew.jsp"]], label: /Comprehensive Index/, win: 240, pick: "second" },
-    { id: "FBX", name: "Freightos Baltic Index (global)", unit: "USD/FEU", min: 300, max: 20000,
-      pages: [["Freightos", "https://fbx.freightos.com/"], ["Freightos", "https://www.freightos.com/enterprise/terminal/freightos-baltic-index-global-container-pricing-index/"]],
-      parse: t => { const m = t.match(/FBX(?:\s*Global(?:\s*Container)?(?:\s*Index)?)?[^$]{0,120}?\$\s?([\d,]{3,6})/i); return m ? [num(m[1])] : null; } },
+    { id: "CONTEX", name: "New ConTex (charter rates)", unit: "points", min: 100, max: 6000, src: "VHSS",
+      url: "https://www.vhss.de/en/",
+      read: html => { // table header has a "ConTex" column; the first dated row holds the value
+        const d = parse(html);
+        for (const t of d.querySelectorAll("table")) {
+          const rows = tableRows(t), h = rows.find(r => r.some(c => /^ConTex$/i.test(c)));
+          if (!h) continue;
+          const col = h.findIndex(c => /^ConTex$/i.test(c));
+          const data = rows.filter(r => /^\d{2}\.\d{2}\.\d{4}$/.test(r[0]));
+          if (data.length) return { value: num(data[0][col].replace(/\./g, "")), prev: data[1] ? num(data[1][col].replace(/\./g, "")) : null, asof: data[0][0].split(".").reverse().join("-") };
+        }
+        return null;
+      } },
+    { id: "HARPEX", name: "Harpex (charter rates)", unit: "points", min: 100, max: 8000, src: "Harper Petersen",
+      url: "https://www.harperpetersen.com/harpex",
+      read: html => {
+        const d = parse(html);
+        for (const t of d.querySelectorAll("table")) {
+          const rows = tableRows(t).filter(r => /^\d{2}-\w{3}-\d{4}$/.test(r[0]));
+          if (rows.length) return { value: num(rows[0][1]), prev: rows[1] ? num(rows[1][1]) : null, asof: new Date(rows[0][0]).toISOString() };
+        }
+        return null;
+      } },
+    { id: "WCI", name: "Drewry World Container Index", unit: "USD/40ft", min: 500, max: 20000, src: "Drewry",
+      url: "https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry",
+      read: html => { const m = htmlText(html).match(/World Container Index[^$]{0,200}?(?:to|at|stood at)\s*\$\s?([\d,]{3,6}(?:\.\d+)?)\s*(?:per|\/)\s*40\s?-?\s?ft/i); return m ? { value: num(m[1]) } : null; },
+      news: ['"World Container Index"', /(?:to|at)\s*(?:US)?\$\s?([\d,]{3,6}(?:\.\d+)?)\s*(?:per|\/|a)\s*40/i] },
+    { id: "SCFI", name: "Shanghai Containerized Freight Index", unit: "points", min: 300, max: 12000, src: "SSE",
+      url: "https://en.sse.net.cn/indices/scfinew.jsp",
+      read: html => { const d = parse(html); for (const t of d.querySelectorAll("table")) for (const r of tableRows(t)) if (/Comprehensive Index/i.test(r[0])) { const n = r.slice(1).map(num).filter(v => v >= 300 && v <= 12000); if (n.length >= 2) return { value: n[1], prev: n[0] }; } return null; },
+      news: ["SCFI", /SCFI[^.]{0,80}?(?:to|at|reached|of)\s*([\d,]{3,5}(?:\.\d+)?)\s*(?:points|pts)?/i] },
+    { id: "FBX", name: "Freightos Baltic Index (global)", unit: "USD/FEU", min: 300, max: 20000, src: "Freightos",
+      url: "https://fbx.freightos.com/",
+      read: html => { const m = htmlText(html).match(/Current FBX\s*\$\s?([\d,]{3,6}(?:\.\d+)?)/i); return m ? { value: num(m[1]) } : null; } },
   ];
 
-  // ---------------------------------------------------------------- bunkers
-  const PORTS = ["Singapore", "Rotterdam", "Fujairah", "Houston", "Gibraltar", "Antwerp", "Hong Kong", "Shanghai", "Busan", "Tokyo",
-    "Istanbul", "Piraeus", "Algeciras", "Panama", "Santos", "Los Angeles", "New York", "Mumbai", "Colombo", "Durban", "Zhoushan",
-    "Las Palmas", "Malta", "Port Louis", "Global 20", "G20", "Global Average", "Global 4", "G4"];
-  const GRADES = [["VLSFO", /VLSFO|0\.5\s*%|LSFO/i], ["MGO", /LSMGO|MGO|Marine Gas ?Oil/i], ["IFO380", /IFO\s?380|HSFO|380\s?cst/i]];
-  const BUNKER_PAGES = [
-    ["Ship & Bunker", "https://shipandbunker.com/prices"],
-    ["Ship & Bunker (G20)", "https://shipandbunker.com/prices/av/global/av-g20-global-20-ports-average"],
-    ["Bunker Index", "https://www.bunkerindex.com/prices/"],
-  ];
-  function parseBunkerTables(html) {
-    const d = new DOMParser().parseFromString(html, "text/html");
-    const out = {}; // port -> grade -> value
-    for (const table of d.querySelectorAll("table")) {
-      // grade for the whole table, from a heading or caption close before it
-      let ctx = "", el = table;
-      for (let k = 0; k < 6 && el && !ctx; k++) { let s = el.previousElementSibling; while (s && !ctx) { const t = s.textContent || ""; if (GRADES.some(g => g[1].test(t)) && t.length < 400) ctx = t; s = s.previousElementSibling; } el = el.parentElement; }
-      const cap = (table.querySelector("caption, thead") || {}).textContent || "";
-      const rows = [...table.querySelectorAll("tr")].map(tr => [...tr.querySelectorAll("th,td")].map(c => c.textContent.replace(/\s+/g, " ").trim()));
-      if (rows.length < 2) continue;
-      const head = rows.find(r => r.some(c => GRADES.some(g => g[1].test(c)))) || rows[0];
-      const colGrade = head.map(c => { const g = GRADES.find(g => g[1].test(c)); return g ? g[0] : null; });
-      const tableGrade = (GRADES.find(g => g[1].test(cap)) || GRADES.find(g => g[1].test(ctx)) || [null])[0];
-      for (const r of rows) {
-        if (r === head || !r.length) continue;
-        const port = PORTS.find(p => r[0].toLowerCase().includes(p.toLowerCase())) || (r[1] && PORTS.find(p => r[1].toLowerCase().includes(p.toLowerCase())));
-        if (!port) continue;
-        r.forEach((c, i) => {
-          const v = num((c.match(/\d{3,4}(?:\.\d+)?/) || [])[0]);
-          if (v == null || v < 150 || v > 3000) return;
-          const g = colGrade[i] || (colGrade.some(Boolean) ? null : tableGrade);
-          if (!g) return;
-          const P_ = out[port] || (out[port] = {});
-          if (P_[g] == null) P_[g] = v;
-        });
+  // ---------------------------------------------------------------- bunkers (Ship & Bunker)
+  const GRADES = [["VLSFO", /VLSFO/i], ["HSFO", /HSFO|IFO\s?380/i], ["MGO", /MGO/i]];
+  const priceCell = s => { const m = String(s).match(/\$?\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:\/mt)?\s*([+-]\s?\d[\d,]*(?:\.\d+)?|▲\s?[\d.,]+|▼\s?[\d.,]+|—)?/); if (!m) return null; const v = num(m[1]); let c = m[2] && m[2] !== "—" ? num(m[2].replace("▲", "").replace("▼", "-")) : (m[2] === "—" ? 0 : null); return v >= 150 && v <= 4000 ? { value: v, change: c } : null; };
+  function shipAndBunker(html) {
+    const d = parse(html), rows = [], seen = new Set();
+    const text = htmlText(html);
+    // global averages appear as text blocks: "Global Average VLSFO Dec 7 $873.50/mt +9.00 ... HSFO $661.50 +3.00 MGO $1,333.50 -10.00"
+    for (const [label, name] of [["Global Average", "Global average"], ["Global 20 Ports", "Global 20 ports average"], ["Global 4 Ports", "Global 4 ports average"]]) {
+      const m = text.match(new RegExp(label + "\\s*VLSFO\\s*(\\w{3} \\d{1,2})\\s*(\\$[\\d,.]+/mt\\s*(?:[+-][\\d,.]+|—)?).{0,120}?HSFO\\s*(\\$[\\d,.]+\\s*(?:[+-][\\d,.]+|—)?)\\s*MGO\\s*(\\$[\\d,.]+\\s*(?:[+-][\\d,.]+|—)?)"));
+      if (m) { rows.push({ port: name, avg: true, date: m[1], grades: { VLSFO: priceCell(m[2]), HSFO: priceCell(m[3]), MGO: priceCell(m[4]) } }); seen.add(name); }
+    }
+    for (const t of d.querySelectorAll("table")) {
+      const r = tableRows(t); if (r.length < 2) continue;
+      const head = r[0], cols = head.map(c => (GRADES.find(g => g[1].test(c)) || [null])[0]);
+      if (!/port/i.test(head[0]) || !cols.some(Boolean)) continue;
+      for (const row of r.slice(1)) {
+        const port = row[0]; if (!port || seen.has(port) || /subscribe|sign in/i.test(row.join(" "))) continue;
+        const g = {}; cols.forEach((gr, i) => { if (gr && row[i]) { const p = priceCell(row[i]); if (p) g[gr] = p; } });
+        if (Object.keys(g).length) { seen.add(port); rows.push({ port, avg: /average/i.test(port), date: row[row.length - 1], grades: g }); }
       }
     }
-    return out;
+    return rows;
   }
-  // last resort: "Singapore VLSFO ... $567/mt" in page text
-  function parseBunkerText(text) {
-    const out = {};
-    for (const port of PORTS) for (const [g, re] of GRADES) {
-      const m = text.match(new RegExp(port + "[^.$]{0,60}?(?:" + re.source + ")[^$\\d]{0,40}\\$?\\s?(\\d{3,4}(?:\\.\\d+)?)\\s*(?:/mt|per (?:metric )?tonne|/t)", "i"));
-      if (m) { const v = num(m[m.length - 1]); if (v >= 150 && v <= 3000) (out[port] || (out[port] = {}))[g] = v; }
-    }
-    return out;
-  }
-
-  // optional: OilPriceAPI key entered in Settings
-  const OPA_CODES = ["VLSFO_SGSIN_USD", "VLSFO_NLRTM_USD", "VLSFO_AEFJR_USD", "MGO_05S_SGSIN_USD", "MGO_05S_NLRTM_USD", "HFO_380_SGSIN_USD", "HFO_380_NLRTM_USD"];
+  const OPA = { VLSFO_SGSIN_USD: ["Singapore", "VLSFO"], VLSFO_NLRTM_USD: ["Rotterdam", "VLSFO"], VLSFO_AEFJR_USD: ["Fujairah", "VLSFO"], MGO_05S_SGSIN_USD: ["Singapore", "MGO"], MGO_05S_NLRTM_USD: ["Rotterdam", "MGO"], HFO_380_SGSIN_USD: ["Singapore", "HSFO"], HFO_380_NLRTM_USD: ["Rotterdam", "HSFO"] };
   async function oilPriceApi(key) {
-    const out = {};
-    for (const code of OPA_CODES) {
+    const by = {};
+    for (const [code, [port, g]] of Object.entries(OPA)) {
       try {
-        const body = await get("https://api.oilpriceapi.com/v1/prices/latest?by_code=" + code, { Authorization: "Token " + key, Accept: "application/json" });
-        const d = JSON.parse(body).data; if (!d || d.price == null) continue;
-        const port = /SGSIN/.test(code) ? "Singapore" : /NLRTM/.test(code) ? "Rotterdam" : "Fujairah";
-        const g = /VLSFO/.test(code) ? "VLSFO" : /MGO/.test(code) ? "MGO" : "IFO380";
-        (out[port] || (out[port] = {}))[g] = d.price;
-      } catch (e) { /* code not in plan */ }
+        const dd = JSON.parse(await get("https://api.oilpriceapi.com/v1/prices/latest?by_code=" + code, { Authorization: "Token " + key, Accept: "application/json" })).data;
+        if (dd && dd.price != null) (by[port] || (by[port] = { port, grades: {} })).grades[g] = { value: dd.price, change: null };
+      } catch (e) { /* not in plan */ }
     }
-    return out;
+    return Object.values(by);
   }
 
   // ---------------------------------------------------------------- refresh
   async function refresh() {
-    const started = Date.now();
-    const Hs = hist(), groups = {}, status = [];
+    const started = Date.now(), Hs = hist(), groups = {}, status = [];
     const add = (g, it) => (groups[g] || (groups[g] = [])).push(it);
-    const cache = new Map();
-    const page = (url) => { if (!cache.has(url)) cache.set(url, get(url).then(h => ({ html: h, text: htmlText(h) }))); return cache.get(url); };
     const prevData = stored();
     const prevItem = id => prevData && prevData.groups.flatMap(g => g.items).find(i => i.id === id);
+    const index = (group, id, name, unit, r, source) => {
+      if (r && r.value != null) {
+        const h = remember(Hs, id, r.value, r.asof);
+        const prev = r.prev != null ? r.prev : h.prev;
+        add(group, { id, name, unit, value: r.value, prev, spark: h.spark, source: r.source || source, asof: r.asof || null });
+      } else {
+        const o = prevItem(id);
+        add(group, o && o.value != null ? { ...o, stale: true } : { id, name, unit, value: null, missing: true });
+      }
+    };
 
+    const tasks = [];
     // 1. bunkers
-    const bunkers = {}; let bunkerSrc = [];
-    const key = (localStorage.opaKey || "").trim();
-    if (key) { try { const o = await oilPriceApi(key); if (Object.keys(o).length) { Object.assign(bunkers, o); bunkerSrc.push("OilPriceAPI"); } } catch (e) {} }
-    for (const [name, url] of BUNKER_PAGES) {
+    let bunkerRows = [], bunkerSrc = "";
+    tasks.push((async () => {
+      const url = "https://shipandbunker.com/prices";
       try {
-        const p = await page(url);
-        let found = parseBunkerTables(p.html);
-        if (!Object.keys(found).length) found = parseBunkerText(p.text);
-        let n = 0;
-        for (const [port, g] of Object.entries(found)) for (const [gr, v] of Object.entries(g)) { const b = bunkers[port] || (bunkers[port] = {}); if (b[gr] == null) { b[gr] = v; n++; } }
-        status.push({ name: name + " bunkers", url, ok: n > 0, count: n, error: n ? "" : "no prices found on page" });
-        if (n) bunkerSrc.push(name.replace(/ \(.*/, ""));
-      } catch (e) { status.push({ name: name + " bunkers", url, ok: false, count: 0, error: String(e.message || e) }); }
-    }
-    const bunkerRows = Object.entries(bunkers).map(([port, g]) => {
-      const row = { port, grades: {} };
-      for (const [gr] of GRADES) if (g[gr] != null) { const r = remember(Hs, "bunker:" + port + ":" + gr, g[gr]); row.grades[gr] = { value: g[gr], prev: r.prev, change_pct: r.prev ? +((g[gr] - r.prev) / r.prev * 100).toFixed(2) : null }; }
-      return row;
-    }).filter(r => Object.keys(r.grades).length)
-      .sort((a, b) => (PORTS.indexOf(a.port) - PORTS.indexOf(b.port)));
-
-    // 2. Baltic indices
-    const baltic = {};
-    for (const [name, url] of BALTIC_PAGES) {
-      if (BALTIC.every(b => baltic[b[0]])) break;
-      try {
-        const p = await page(url); let n = 0;
-        for (const [id, , label, min, max] of BALTIC) {
-          if (baltic[id]) continue;
-          const v = after(p.text, label, min, max, 60);
-          if (v) { baltic[id] = { value: v[0], source: name }; n++; }
-        }
-        status.push({ name: name + " (Baltic)", url, ok: n > 0, count: n, error: n ? "" : "no index values found" });
-      } catch (e) { status.push({ name: name + " (Baltic)", url, ok: false, count: 0, error: String(e.message || e) }); }
-    }
-    for (const [id, name, , ,] of BALTIC) {
-      const b = baltic[id];
-      if (b) { const r = remember(Hs, id, b.value); add("Baltic indices", { id, name, unit: "points", value: b.value, prev: r.prev, spark: r.spark, source: b.source }); }
-      else { const o = prevItem(id); add("Baltic indices", o && o.value != null ? { ...o, stale: true } : { id, name, unit: "points", value: null, source: "", missing: true }); }
-    }
-
+        bunkerRows = shipAndBunker(await get(url)); bunkerSrc = "Ship & Bunker";
+        status.push({ name: "Ship & Bunker (bunker prices)", url, ok: bunkerRows.length > 0, count: bunkerRows.length, error: bunkerRows.length ? "" : "no prices found" });
+      } catch (e) { status.push({ name: "Ship & Bunker (bunker prices)", url, ok: false, count: 0, error: String(e.message || e) }); }
+      const key = (localStorage.opaKey || "").trim();
+      if (key) {
+        const extra = await oilPriceApi(key);
+        for (const r of extra) { const have = bunkerRows.find(b => b.port === r.port); if (have) { for (const g in r.grades) if (!have.grades[g]) have.grades[g] = r.grades[g]; } else bunkerRows.push(r); }
+        status.push({ name: "OilPriceAPI", url: "https://www.oilpriceapi.com", ok: extra.length > 0, count: extra.length, error: extra.length ? "" : "no prices for this key" });
+        if (extra.length) bunkerSrc += (bunkerSrc ? ", " : "") + "OilPriceAPI";
+      }
+    })());
+    // 2. Baltic
+    let baltic = { got: {} };
+    tasks.push(balticAll().then(b => { baltic = b; status.push(...b.status); }));
     // 3. container indices
-    for (const c of CONTAINER) {
-      let got = null;
-      for (const [src, url] of c.pages) {
-        try {
-          const p = await page(url);
-          const vals = c.parse ? c.parse(p.text) : after(p.text, c.label, c.min, c.max, c.win || 80);
-          const ok = vals && vals.filter(v => v >= c.min && v <= c.max);
-          if (ok && ok.length) { got = { value: c.pick === "second" && ok.length > 1 ? ok[1] : ok[0], source: src }; status.push({ name: c.name, url, ok: true, count: 1 }); break; }
-          status.push({ name: c.name, url, ok: false, count: 0, error: "value not found on page" });
-        } catch (e) { status.push({ name: c.name, url, ok: false, count: 0, error: String(e.message || e) }); }
-      }
-      if (got) { const r = remember(Hs, c.id, got.value); add("Container indices", { id: c.id, name: c.name, unit: c.unit, value: got.value, prev: r.prev, spark: r.spark, source: got.source }); }
-      else { const o = prevItem(c.id); add("Container indices", o && o.value != null ? { ...o, stale: true } : { id: c.id, name: c.name, unit: c.unit, value: null, missing: true }); }
-    }
+    const cont = {};
+    for (const c of CONTAINER) tasks.push((async () => {
+      try { const r = c.read(await get(c.url)); if (r && r.value >= c.min && r.value <= c.max) { cont[c.id] = { ...r, source: c.src }; status.push({ name: c.name, url: c.url, ok: true, count: 1 }); return; } status.push({ name: c.name, url: c.url, ok: false, count: 0, error: "value not on page" }); }
+      catch (e) { status.push({ name: c.name, url: c.url, ok: false, count: 0, error: String(e.message || e) }); }
+      if (c.news) { try { const r = await fromHeadlines(c.news[0], c.news[1], c.min, c.max); if (r) cont[c.id] = r; } catch (e) { } }
+    })());
+    // 4. Yahoo
+    const yq = {};
+    let yi = 0;
+    tasks.push(Promise.all(Array.from({ length: 4 }, async () => { while (yi < YAHOO.length) { const sym = YAHOO[yi++][1]; try { yq[sym] = await yahoo(sym); } catch (e) { } } })));
+    await Promise.all(tasks);
 
-    // 4. Yahoo instruments, 4 at a time
-    let i = 0, yOk = 0;
-    await Promise.all(Array.from({ length: 4 }, async () => {
-      while (i < YAHOO.length) {
-        const [g, sym, name, unit] = YAHOO[i++];
-        try { const q = await yahoo(sym); yOk++; add(g, { id: sym, name, unit, ...q }); }
-        catch (e) { const o = prevItem(sym); if (o) add(g, { ...o, stale: true }); }
-      }
-    }));
+    for (const [id, name] of BALTIC) index("Baltic indices", id, name, "points", baltic.got[id]);
+    for (const c of CONTAINER) index("Container indices", c.id, c.name, c.unit, cont[c.id]);
+    for (const [g, sym, name, unit] of YAHOO) {
+      if (yq[sym]) add(g, { id: sym, name, unit, ...yq[sym] });
+      else { const o = prevItem(sym); if (o) add(g, { ...o, stale: true }); }
+    }
+    const yOk = Object.keys(yq).length;
     status.push({ name: "Yahoo Finance", url: "https://finance.yahoo.com", ok: yOk > 0, count: yOk, error: yOk ? "" : "no prices" });
 
+    for (const r of bunkerRows) for (const [g, c] of Object.entries(r.grades)) {
+      const h = remember(Hs, "bunker:" + r.port + ":" + g, c.value);
+      c.prev = c.change != null ? c.value - c.change : h.prev;
+      c.change_pct = c.prev ? +((c.value - c.prev) / c.prev * 100).toFixed(2) : null;
+    }
     try { localStorage.mhist = JSON.stringify(Hs); } catch (e) {}
     const order = ["Baltic indices", "Container indices", "Energy", "Freight funds", "Commodities", "Shipping shares", "Currencies"];
-    for (const g of Object.keys(groups)) { const idx = YAHOO.map(y => y[1]); groups[g].sort((a, b) => idx.indexOf(a.id) - idx.indexOf(b.id)); }
     const data = {
       updated: new Date().toISOString(), ms: Date.now() - started,
-      bunkers: { rows: bunkerRows, source: [...new Set(bunkerSrc)].join(", ") },
+      bunkers: { rows: bunkerRows, source: bunkerSrc, date: (bunkerRows.find(r => r.date) || {}).date || "" },
       groups: order.filter(g => groups[g]).map(g => ({ name: g, items: groups[g].map(it => ({ ...it, change_pct: it.value != null && it.prev ? +((it.value - it.prev) / it.prev * 100).toFixed(2) : null })) })),
       sources: status,
     };
@@ -283,6 +323,5 @@ const MARKETS = (() => {
   }
   function stored() { try { return JSON.parse(localStorage.markets || "null"); } catch (e) { return null; } }
 
-  return { refresh, stored, GRADES, parseBunkerTables, parseBunkerText, after, htmlText,
-    pages: () => [...BUNKER_PAGES, ...BALTIC_PAGES, ...CONTAINER.flatMap(c => c.pages)] };
+  return { refresh, stored, GRADES, shipAndBunker, balticFromText, CONTAINER, htmlText };
 })();

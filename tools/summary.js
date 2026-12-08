@@ -13,8 +13,8 @@ function markdown(r, title) {
   const rows = (m.bunkers && m.bunkers.rows) || [];
   L.push(`**Bunkers:** ${rows.length} ports` + (m.bunkers && m.bunkers.source ? ` from ${m.bunkers.source}` : ""), "");
   if (rows.length) {
-    L.push("| Port | VLSFO | MGO | IFO380 |", "|---|---|---|---|");
-    for (const p of rows) L.push(`| ${p.port} | ${["VLSFO", "MGO", "IFO380"].map(g => p.grades[g] ? p.grades[g].value : "–").join(" | ")} |`);
+    L.push("| Port | VLSFO | HSFO | MGO |", "|---|---|---|---|");
+    for (const p of rows) L.push(`| ${p.port} | ${["VLSFO", "HSFO", "MGO"].map(g => p.grades[g] ? p.grades[g].value : "–").join(" | ")} |`);
     L.push("");
   }
   const items = m.items || [];

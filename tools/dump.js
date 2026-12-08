@@ -4,7 +4,7 @@
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const dir = process.argv[2];
-const PICK = /shipandbunker_com_prices|hellenicshippingnews_com_$|hellenicshippingnews_com_category|tradingeconomics|sse_net_cn|vhss|harperpetersen|drewry|freightos/;
+const PICK = /hellenicshippingnews_com_\.txt|sse_net_cn|drewry|news_google_com_rss_search_q_(?:%22|SCFI)/;
 const KEYS = /BDI|BCI|BPI|BSI|BHSI|BDTI|BCTI|Baltic|ConTex|HARPEX|Comprehensive|VLSFO|MGO|IFO|World Container Index|FBX/g;
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage();
@@ -23,7 +23,9 @@ const KEYS = /BDI|BCI|BPI|BSI|BHSI|BDTI|BCTI|Baltic|ConTex|HARPEX|Comprehensive|
       while ((m = re.exec(text)) && n < 14) { ctx.push("  …" + text.slice(Math.max(0, m.index - 60), m.index + 140) + "…"); n++; re.lastIndex = m.index + 140; }
       return tables.join("\n") + "\nCONTEXT\n" + ctx.join("\n");
     }, [raw.slice(raw.indexOf("\n\n") + 2), KEYS.source]);
-    console.log(`\n========== ${f} (${raw.length} bytes, ${raw.split("\n")[0]})\n${out}`);
+    const hints = (raw.match(/(?:url\s*[:=]\s*["'][^"']{4,160}["'])|(?:\$\.(?:get|post|ajax|getJSON)\s*\([^)]{0,200})|(?:fetch\(["'][^"']+)|(?:src=["'][^"']*(?:chart|index|scfi|wci|datawrapper|infogram)[^"']*["'])/gi) || []).slice(0, 25);
+    const links = (raw.match(/href=["'][^"']*(?:tanker|baltic|indices)[^"']*["']/gi) || []).slice(0, 15);
+    console.log(`\n========== ${f}\nHINTS ${hints.join("\n  ")}\nLINKS ${links.join("\n  ")} (${raw.length} bytes, ${raw.split("\n")[0]})\n${out}`);
   }
   await b.close();
 })();

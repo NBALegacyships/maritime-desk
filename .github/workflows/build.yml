@@ -92,7 +92,7 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          node -e 'const r=JSON.parse(require("fs").readFileSync("android-out/report.json","utf8"));process.stdout.write(require("./tools/summary").markdown(r,"Android emulator test"))' >> "$GITHUB_STEP_SUMMARY" || echo "No Android report" >> "$GITHUB_STEP_SUMMARY"
+          node -e 'const r=JSON.parse(require("fs").readFileSync("android-out/report.json","utf8"));process.stdout.write(require("./tools/summary").markdown(r,"Android emulator test"))' | tee -a "$GITHUB_STEP_SUMMARY" || echo "No Android report" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-test, path: android-out, retention-days: 14 }
@@ -136,7 +136,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          node -e 'const r=JSON.parse(require("fs").readFileSync("desktop/selftest-out/report.json","utf8"));process.stdout.write(require("./tools/summary").markdown(r,"Desktop test ${{ runner.os }}"))' >> "$GITHUB_STEP_SUMMARY" || echo "No desktop report" >> "$GITHUB_STEP_SUMMARY"
+          node -e 'const r=JSON.parse(require("fs").readFileSync("desktop/selftest-out/report.json","utf8"));process.stdout.write(require("./tools/summary").markdown(r,"Desktop test ${{ runner.os }}"))' | tee -a "$GITHUB_STEP_SUMMARY" || echo "No desktop report" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

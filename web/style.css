@@ -77,3 +77,5 @@ label.f{display:block;font-size:13px;font-weight:650;color:var(--mute);margin-bo
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1}
 .more{display:block;width:100%;margin-top:10px}
+table.bk tr.avg td{background:color-mix(in srgb,var(--sky) 8%,transparent)}
+table.bk tr.avg td:first-child{font-weight:700;color:var(--sky)}
