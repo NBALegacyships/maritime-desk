@@ -14,7 +14,8 @@ for i in $(seq 1 72); do
   if adb logcat -d -v raw -s MaritimeApp:I | grep -q '^SELFTEST'; then found=1; break; fi
 done
 sleep 3
-adb logcat -d -v raw -s MaritimeApp:I | grep -v '^---' | tr -d '\n' | sed 's/^SELFTEST //' > "$OUT/report.json"
+# keep only the last report (Android may rebuild the screen once while starting)
+adb logcat -d -v raw -s MaritimeApp:I | grep -v '^---' | tr -d '\n' | sed 's/.*SELFTEST //' > "$OUT/report.json"
 adb exec-out screencap -p > "$OUT/android-news.png"
 for t in alerts bunkers markets settings; do
   adb shell am start -n $PKG/.MainActivity --es tab $t

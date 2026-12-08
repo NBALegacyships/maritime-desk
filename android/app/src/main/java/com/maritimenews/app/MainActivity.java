@@ -29,7 +29,8 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     static final String TAG = "MaritimeApp";
     private static final int REQ_NOTIFY = 7;
-    private final ExecutorService http = Executors.newFixedThreadPool(6);
+    // shared by every screen instance, so a screen rebuilt by Android never sees a closed pool
+    private static final ExecutorService http = Executors.newFixedThreadPool(6);
     private WebView web;
     private String startTab = "news";
     private boolean selftest;
@@ -61,12 +62,6 @@ public class MainActivity extends Activity {
 
         Store.ensureChannel(this);
         AlertJob.schedule(this);
-    }
-
-    @Override
-    protected void onDestroy() {
-        http.shutdownNow();
-        super.onDestroy();
     }
 
     @Override

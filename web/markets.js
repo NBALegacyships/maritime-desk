@@ -204,7 +204,7 @@ const MARKETS = (() => {
     { id: "SCFI", name: "Shanghai Containerized Freight Index", unit: "points", min: 300, max: 12000, src: "SSE",
       url: "https://en.sse.net.cn/indices/scfinew.jsp",
       read: html => { const d = parse(html); for (const t of d.querySelectorAll("table")) for (const r of tableRows(t)) if (/Comprehensive Index/i.test(r[0])) { const n = r.slice(1).map(num).filter(v => v >= 300 && v <= 12000); if (n.length >= 2) return { value: n[1], prev: n[0] }; } return null; },
-      news: ["SCFI", /SCFI[^.]{0,80}?(?:to|at|reached|of)\s*([\d,]{3,5}(?:\.\d+)?)\s*(?:points|pts)?/i] },
+      news: ["SCFI points", /SCFI[^.$]{0,80}?(?:to|at|reached|of)\s*([\d,]{3,5}(?:\.\d+)?)\s*(?:points|pts)\b/i] },
     { id: "FBX", name: "Freightos Baltic Index (global)", unit: "USD/FEU", min: 300, max: 20000, src: "Freightos",
       url: "https://fbx.freightos.com/",
       read: html => { const m = htmlText(html).match(/Current FBX\s*\$\s?([\d,]{3,6}(?:\.\d+)?)/i); return m ? { value: num(m[1]) } : null; } },
