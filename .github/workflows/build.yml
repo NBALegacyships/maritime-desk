@@ -97,6 +97,25 @@ jobs:
         if: always()
         with: { name: android-test, path: android-out, retention-days: 14 }
 
+  # --- 3b. publish the APK at a fixed link as soon as it passes its test
+  publish-apk:
+    needs: android-test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: android-apk, path: apk }
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp apk/*.apk MaritimeNewsMarket.apk
+          gh release delete android-app -y --cleanup-tag || true
+          gh release create android-app MaritimeNewsMarket.apk --latest=false \
+            --title "Maritime News & Market App for Android ($VERSION)" \
+            --notes "Tap **MaritimeNewsMarket.apk** below to download, then open it and allow installs from your browser. This link always has the newest tested version."
+
   # --- 4. Windows, macOS and Linux apps, each tested on its own system
   desktop:
     strategy:
