@@ -121,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -162,6 +162,30 @@ jobs:
           name: desktop-test-${{ runner.os }}
           path: desktop/selftest-out
           retention-days: 14
+      - name: Publish this system's installers at a fixed link
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p pub
+          case "${{ runner.os }}" in
+            Windows) TAG=windows-app; NAME="Windows"
+                     cp desktop/dist/*-win-x64.exe pub/MaritimeNewsMarket-Setup.exe
+                     cp desktop/dist/*-windows-portable.exe pub/MaritimeNewsMarket-Portable.exe ;;
+            macOS)   TAG=mac-app; NAME="Mac"
+                     cp desktop/dist/*-mac-arm64.dmg pub/MaritimeNewsMarket-Mac-AppleChip.dmg
+                     cp desktop/dist/*-mac-x64.dmg pub/MaritimeNewsMarket-Mac-Intel.dmg ;;
+            Linux)   TAG=linux-app; NAME="Linux"
+                     cp desktop/dist/*.AppImage pub/MaritimeNewsMarket-Linux.AppImage
+                     cp desktop/dist/*.deb pub/MaritimeNewsMarket-Linux.deb ;;
+          esac
+          ls -la pub
+          gh release delete "$TAG" -y --cleanup-tag || true
+          gh release create "$TAG" pub/* --latest=false \
+            --title "Maritime News & Market App for $NAME ($VERSION)" \
+            --notes "Download the file for your computer below. These links always have the newest tested version. Install steps are in the README."
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ runner.os }}
