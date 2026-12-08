@@ -121,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -174,9 +174,6 @@ jobs:
             Windows) TAG=windows-app; NAME="Windows"
                      cp desktop/dist/*-win-x64.exe pub/MaritimeNewsMarket-Setup.exe
                      cp desktop/dist/*-windows-portable.exe pub/MaritimeNewsMarket-Portable.exe ;;
-            macOS)   TAG=mac-app; NAME="Mac"
-                     cp desktop/dist/*-mac-arm64.dmg pub/MaritimeNewsMarket-Mac-AppleChip.dmg
-                     cp desktop/dist/*-mac-x64.dmg pub/MaritimeNewsMarket-Mac-Intel.dmg ;;
             Linux)   TAG=linux-app; NAME="Linux"
                      cp desktop/dist/*.AppImage pub/MaritimeNewsMarket-Linux.AppImage
                      cp desktop/dist/*.deb pub/MaritimeNewsMarket-Linux.deb ;;
@@ -195,9 +192,66 @@ jobs:
             desktop/dist/*.AppImage
             desktop/dist/*.deb
 
+  # --- 4b. macOS app, built on Linux (no Mac machines are available to this account)
+  mac:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Package for Apple-chip and Intel Macs
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm install --no-audit --no-fund
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          npm run copy-web
+          npx electron-builder --mac dir --arm64 --x64 --publish never
+          find dist -maxdepth 2 -name "*.app"
+      - name: Ad-hoc sign (rcodesign) and zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release list -R indygreg/apple-platform-rs -L 40 --json tagName --jq '[.[] | select(.tagName | startswith("apple-codesign/"))][0].tagName')
+          echo "rcodesign release: $TAG"
+          gh release download "$TAG" -R indygreg/apple-platform-rs -p '*x86_64-unknown-linux-musl.tar.gz' -D rc
+          tar xzf rc/*.tar.gz -C rc
+          RC=$(find rc -type f -name rcodesign | head -1)
+          mkdir -p pub
+          for pair in "mac-arm64:AppleChip" "mac:Intel"; do
+            dir=desktop/dist/${pair%%:*}; label=${pair##*:}
+            app=$(find "$dir" -maxdepth 1 -name "*.app" | head -1)
+            [ -n "$app" ] || { echo "missing app in $dir"; ls desktop/dist; exit 1; }
+            "$RC" sign "$app"
+            "$RC" verify "$app" || true
+            (cd "$dir" && zip -qry "$GITHUB_WORKSPACE/pub/MaritimeNewsMarket-Mac-$label.zip" "$(basename "$app")")
+          done
+          ls -la pub
+      - name: Check the app bundles
+        run: |
+          for z in pub/*.zip; do
+            unzip -l "$z" | grep -q "Contents/MacOS/Maritime News and Market" || { echo "no app binary in $z"; exit 1; }
+            unzip -l "$z" | grep -q "Contents/Resources/app.asar" || { echo "no app files in $z"; exit 1; }
+            unzip -l "$z" | grep -q "_CodeSignature/CodeResources" || { echo "not signed: $z"; exit 1; }
+            echo "OK $z"
+          done
+      - name: Publish at a fixed link
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete mac-app -y --cleanup-tag || true
+          gh release create mac-app pub/*.zip --latest=false \
+            --title "Maritime News & Market App for Mac ($VERSION)" \
+            --notes "Download **AppleChip** for M1-M4 Macs or **Intel** for older Macs. Double-click the zip, drag the app to Applications, then right-click the app and choose **Open** the first time. If macOS says it is damaged, run in Terminal: xattr -cr \"/Applications/Maritime News and Market.app\""
+      - uses: actions/upload-artifact@v4
+        with: { name: installer-macOS, path: pub/*.zip }
+
   # --- 5. publish everything on the Releases page
   release:
-    needs: [android, android-test, desktop]
+    needs: [android, android-test, desktop, mac]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -211,5 +265,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la files
-          gh release create "v$VERSION" files/*.apk files/*.exe files/*.dmg files/*.AppImage files/*.deb \
+          gh release create "v$VERSION" files/*.apk files/*.exe files/*.zip files/*.AppImage files/*.deb \
             --title "Maritime News & Market App $VERSION" --latest --notes-file tools/release-notes.md

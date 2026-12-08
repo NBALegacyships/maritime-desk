@@ -19,7 +19,7 @@ Open **Releases** (right-hand side of this page) and pick the file for your devi
 
 - **Android:** download the `.apk`, open it, and allow "Install unknown apps" for your browser when asked. Then open the app and allow notifications.
 - **Windows:** run the `…-win-x64.exe` installer. If SmartScreen appears, tap **More info → Run anyway** (the app is not signed with a paid certificate). The `…-windows-portable.exe` runs without installing. Closing the window keeps the app in the system tray, so alerts keep coming; right-click the tray icon to quit.
-- **macOS:** open the `.dmg` (`arm64` for Apple chips, `x64` for Intel) and drag the app to Applications. The first time, right-click the app and choose **Open**, or go to **System Settings → Privacy & Security → Open Anyway**. If macOS says the app is damaged, run this in Terminal once:
+- **macOS:** download `MaritimeNewsMarket-Mac-AppleChip.zip` (M1–M4) or `MaritimeNewsMarket-Mac-Intel.zip`, double-click it, and drag **Maritime News and Market** to Applications. The first time, right-click the app and choose **Open** (or **System Settings → Privacy & Security → Open Anyway**). If macOS says the app is damaged, run this once in Terminal:
   `xattr -cr "/Applications/Maritime News and Market.app"`
 - **Linux:** make the `.AppImage` executable (`chmod +x`) and run it, or install the `.deb` on Ubuntu or Debian.
 

@@ -5,8 +5,8 @@
 | Android phone or tablet | `MaritimeNewsMarket-…-android.apk` |
 | Windows (installer) | `MaritimeNewsMarket-…-win-x64.exe` |
 | Windows (no install, run directly) | `MaritimeNewsMarket-…-windows-portable.exe` |
-| Mac with Apple chip (M1–M4) | `MaritimeNewsMarket-…-mac-arm64.dmg` |
-| Mac with Intel chip | `MaritimeNewsMarket-…-mac-x64.dmg` |
+| Mac with Apple chip (M1–M4) | `MaritimeNewsMarket-Mac-AppleChip.zip` |
+| Mac with Intel chip | `MaritimeNewsMarket-Mac-Intel.zip` |
 | Linux (any distribution) | `MaritimeNewsMarket-…-linux-x86_64.AppImage` |
 | Ubuntu / Debian | `MaritimeNewsMarket-…-linux-amd64.deb` |
 
