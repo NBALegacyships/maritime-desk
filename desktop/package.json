@@ -6,6 +6,7 @@
   "main": "main.js",
   "author": { "name": "Maritime News & Market App", "email": "maritime-news-market-app@users.noreply.github.com" },
   "homepage": "https://github.com/NBALegacyships/maritime-desk",
+  "repository": { "type": "git", "url": "https://github.com/NBALegacyships/maritime-desk.git" },
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
@@ -25,6 +26,7 @@
     "directories": { "output": "dist", "buildResources": "build" },
     "files": ["main.js", "preload.js", "app-web/**", "build/tray.png", "package.json"],
     "afterPack": "scripts/after-pack.js",
+    "publish": [{ "provider": "github", "owner": "NBALegacyships", "repo": "maritime-desk", "releaseType": "release" }],
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }], "icon": "build/icon.png" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "shortcutName": "Maritime News & Market" },
     "portable": { "artifactName": "MaritimeNewsMarket-${version}-windows-portable.${ext}" },

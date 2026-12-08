@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   VERSION: 1.0.${{ github.run_number }}
@@ -27,6 +27,9 @@ jobs:
         run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
       - name: Live source test
         run: node tools/selftest.js selftest-out && cat selftest-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Page layout dump (for checking the price readers)
+        if: always()
+        run: node tools/dump.js selftest-out/raw || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: source-test, path: selftest-out, retention-days: 14 }
